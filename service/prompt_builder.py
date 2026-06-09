@@ -1,8 +1,10 @@
 def build_prompt(
     rating: float,
     tags: list,
-    comment: str
+    comment: str = None
 ):
+    tag_text = ", ".join(tags) if tags else "No tags provided"
+    comment_section = f"\nComment: {comment}" if comment else ""
 
     return f"""
 # CONTEXT
@@ -24,9 +26,7 @@ Act as a senior risk analyst specializing in:
 
 Rating: {rating}
 
-Tags: {tags}
-
-Comment: {comment}
+Tags: {tag_text}{comment_section}
 
 # ACTION
 
