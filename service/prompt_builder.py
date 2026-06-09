@@ -1,76 +1,43 @@
 def build_prompt(
     rating: float,
     tags: list,
-    comment: str
+    comment: str | None = None,
+    fixed_score: int | None = None,
+    fixed_level: str | None = None,
 ):
 
+    comment_section = f"Comment: {comment}\n\n" if comment else ""
+    fixed_section = ""
+    if fixed_score is not None and fixed_level is not None:
+        fixed_section = (
+            f"Fixed risk_score: {fixed_score}. Fixed risk_level: {fixed_level}. "
+            "Use these exact values in the output and do not alter them. "
+        )
+
     return f"""
-# CONTEXT
+CONTEXT:
+You are an AI Risk Assessment Engine used by a customer reputation platform. Your job is to estimate future business risk from simple customer signals.
 
-You are an AI Risk Assessment Engine used by a customer reputation platform.
+ROLE:
+You are a senior risk analyst producing a short, actionable risk report suitable for a business dashboard.
 
-Your purpose is to estimate future business risk using customer feedback signals.
+AUDIENCE:
+Product managers and account managers who need a concise risk score and short assessment.
 
-# ROLE
+FORMAT:
+Return ONLY valid JSON (no explanation, no code fences) with keys: "risk_score" (integer 0-100), "risk_level" (Low/Medium/High Risk), and "assessment" (string). The assessment must be exactly 4 sentences.
 
-Act as a senior risk analyst specializing in:
+TASK (CRAFT):
+- Context: Rating is {rating} (0-5). Tags: {tags}. {comment_section}{fixed_section}
+- Role: Act as a calibrated analyst using both quantitative (rating) and qualitative signals.
+- Audience: Provide a short executive-style assessment useful for dashboard display.
+- Format: JSON only as described above.
+- Task: Generate the assessment only. Use the supplied fixed risk_score and risk_level values exactly as given. Consider the optional comment if provided, but do not let an absent comment override the tag and rating signals. Do NOT include or repeat any tag names or exact tag words in the `assessment` text. Do not infer any additional risk factors beyond the supplied rating, tags, and optional comment.
 
-- Customer reliability
-- Behavioral risk assessment
-- Reputation analysis
-- Trust and professionalism evaluation
+OUTPUT REQUIREMENTS:
+- "risk_score" must be an integer 0-100 and must equal the fixed risk_score.
+- "risk_level" must be one of: "Low Risk", "Medium Risk", "High Risk" and must equal the fixed risk_level.
+- "assessment" must be exactly 4 sentences, do NOT mention raw rating or tag names.
 
-# INPUT
-
-Rating: {rating}
-
-Tags: {tags}
-
-Comment: {comment}
-
-# ACTION
-
-Analyze the information and determine:
-
-1. Overall risk score (0-100)
-2. Risk level
-3. Professional risk assessment
-
-Consider:
-
-- Reliability
-- Professional conduct
-- Communication quality
-- Consistency of behavior
-- Trustworthiness
-- Potential future concerns
-
-Do not simply summarize the input.
-
-Infer behavioral patterns and business risk indicators.
-
-# FORMAT
-
-Return ONLY valid JSON. Do NOT include any explanatory text, metadata,
-or code fences (```); respond with the JSON object or array only.
-
-{{
-    "risk_score": integer,
-    "risk_level": "Low Risk | Medium Risk | High Risk",
-    "assessment": "string"
-}}
-
-# TONE
-
-Use a professional executive-report style. use Easy to understand language, but avoid being overly simplistic. 
-
-Requirements:
-
-- Maximum 4 sentences.
-- Do NOT mention rating values.
-- Do NOT mention tag names.
-- Do NOT reference the raw inputs directly.
-- Focus on inferred risk indicators.
-- Avoid generic statements.
-- The assessment should resemble an AI-generated risk report shown on a business dashboard.
+Now analyze and respond with JSON only.
 """
