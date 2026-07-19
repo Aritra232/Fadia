@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from schemas.request_schema import RiskRequest
 from schemas.response_schema import RiskResponse
 
-from service.gemini_service import generate_risk_assessment
+from service.OpenAI_service import generate_risk_assessment
 
 app = FastAPI()
 
