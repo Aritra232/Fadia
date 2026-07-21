@@ -24,6 +24,9 @@ A FastAPI service that generates business risk assessments from customer feedbac
 
 ```env
 OPENAI_API_KEY=your_openai_api_key
+# Optional: set this only when you want to force a specific model.
+# If omitted, the service selects an available chat model for your key.
+# OPENAI_MODEL=your_preferred_model
 ```
 
 3. Install dependencies:

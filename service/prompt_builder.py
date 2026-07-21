@@ -36,6 +36,19 @@ Analyze the information and determine:
 2. Risk level
 3. Professional risk assessment
 
+Scoring guidance:
+
+- Selected tags are the primary risk signal.
+- Rating is a secondary signal that adjusts the tag-based risk.
+- Positive behavior tags should lower the risk score.
+- Negative behavior tags should raise the risk score.
+- A higher rating should lower risk compared with the same selected tags and a lower rating.
+- A lower rating should raise risk compared with the same selected tags and a higher rating.
+- Positive tags with a strong rating should usually produce a low risk score.
+- Negative payment, reliability, or communication tags can outweigh a good rating.
+- Keep the score internally consistent with the selected tags and rating.
+- Set risk_level from the final score: 0-39 Low Risk, 40-69 Medium Risk, 70-100 High Risk.
+
 Consider:
 
 - Reliability

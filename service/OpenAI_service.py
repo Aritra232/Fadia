@@ -10,6 +10,124 @@ from service.prompt_builder import build_prompt
 
 load_dotenv()
 client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+_selected_model = None
+_selected_completion_options = None
+
+
+def _risk_level_from_score(score):
+    if score >= 80:
+        return "High Risk"
+    if score >= 40:
+        return "Medium Risk"
+    return "Low Risk"
+
+
+def _get_available_model_ids():
+    configured_model = os.getenv("OPENAI_MODEL")
+    if configured_model:
+        return [configured_model]
+
+    available_models = client.models.list().data
+
+    if available_models:
+        sorted_models = sorted(
+            available_models,
+            key=lambda model: (getattr(model, "created", 0) or 0, model.id),
+            reverse=True,
+        )
+        return [model.id for model in sorted_models]
+
+    raise RuntimeError("No OpenAI model is available for this API key.")
+
+
+def _is_model_compatibility_error(error):
+    message = str(error).lower()
+    return (
+        "not a chat model" in message
+        or "not supported in the v1/chat/completions endpoint" in message
+        or "does not exist" in message
+        or "model" in message and "not found" in message
+    )
+
+
+def _is_request_shape_error(error):
+    message = str(error).lower()
+    return "unsupported parameter" in message or "unsupported value" in message
+
+
+def _chat_completion_kwargs(model_id, messages, completion_options):
+    kwargs = {
+        "model": model_id,
+        "messages": messages,
+    }
+
+    if completion_options.get("include_temperature"):
+        kwargs["temperature"] = 0.2
+
+    if completion_options.get("use_completion_tokens"):
+        kwargs["max_completion_tokens"] = 350
+    else:
+        kwargs["max_tokens"] = 350
+
+    return kwargs
+
+
+def _try_chat_completion(model_id, messages):
+    global _selected_completion_options
+
+    completion_options_attempts = [
+        {"use_completion_tokens": False, "include_temperature": True},
+        {"use_completion_tokens": True, "include_temperature": True},
+        {"use_completion_tokens": False, "include_temperature": False},
+        {"use_completion_tokens": True, "include_temperature": False},
+    ]
+
+    if _selected_completion_options:
+        completion_options_attempts.insert(0, _selected_completion_options)
+
+    last_error = None
+    tried_options = []
+    for completion_options in completion_options_attempts:
+        if completion_options in tried_options:
+            continue
+
+        tried_options.append(completion_options)
+        kwargs = _chat_completion_kwargs(model_id, messages, completion_options)
+
+        try:
+            response = client.chat.completions.create(**kwargs)
+            _selected_completion_options = completion_options
+            return response
+        except Exception as e:
+            last_error = e
+            if not _is_request_shape_error(e):
+                raise
+
+    raise last_error
+
+
+def _create_chat_completion(messages):
+    global _selected_model, _selected_completion_options
+
+    model_ids = [_selected_model] if _selected_model else []
+    model_ids.extend(model_id for model_id in _get_available_model_ids() if model_id not in model_ids)
+
+    last_error = None
+    for model_id in model_ids:
+        try:
+            response = _try_chat_completion(model_id, messages)
+            _selected_model = model_id
+            return response
+        except Exception as e:
+            last_error = e
+            _selected_completion_options = None
+            if os.getenv("OPENAI_MODEL") or not _is_model_compatibility_error(e):
+                raise
+
+    if last_error:
+        raise last_error
+
+    raise RuntimeError("No OpenAI model is available for this API key.")
 
 
 def _extract_json_substring(s: str):
@@ -98,8 +216,7 @@ def generate_risk_assessment(
     )
 
     try:
-        response = client.chat.completions.create(
-            model="gpt-4-turbo",
+        response = _create_chat_completion(
             messages=[
                 {
                     "role": "system",
@@ -110,8 +227,6 @@ def generate_risk_assessment(
                 },
                 {"role": "user", "content": prompt},
             ],
-            temperature=0.2,
-            max_tokens=350,
         )
         text = response.choices[0].message.content.strip()
     except Exception as e:
@@ -138,6 +253,8 @@ def generate_risk_assessment(
 
     normalized = _normalize_response(parsed)
     if normalized:
+        normalized["risk_score"] = max(0, min(100, normalized["risk_score"]))
+        normalized["risk_level"] = _risk_level_from_score(normalized["risk_score"])
         return normalized
 
     return {
